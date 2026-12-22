@@ -8,6 +8,7 @@ interface RestaurantContextType {
   restaurantName: string | null;
   user: User | null;
   userRole: string | null;
+  platformRole: string | null;
   loading: boolean;
   availableRestaurants: Array<{id: string, name: string}>;
   setRestaurantId: (id: string) => void;
@@ -15,6 +16,19 @@ interface RestaurantContextType {
 }
 
 const RestaurantContext = createContext<RestaurantContextType | null>(null);
+const SUPER_ADMIN_EMAIL = 'massibouldjenet@gmail.com';
+
+function resolvePlatformRole(email: string | null | undefined, userData: { platformRole?: string; role?: string }) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (
+    normalizedEmail === SUPER_ADMIN_EMAIL
+    || userData.platformRole === 'super_admin'
+    || userData.role === 'super_admin'
+  ) {
+    return 'super_admin';
+  }
+  return userData.platformRole || null;
+}
 
 export const useRestaurant = () => {
   const context = useContext(RestaurantContext);
@@ -29,6 +43,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [restaurantName, setRestaurantName] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
+  const [platformRole, setPlatformRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [availableRestaurants, setAvailableRestaurants] = useState<Array<{id: string, name: string}>>([]);
 
@@ -100,12 +115,14 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             const primaryRestaurantId = userData.restaurantId;
             const restaurantIds = userData.restaurantIds || [primaryRestaurantId]; // Support multiple restaurants
             const userRole = userData.role;
+            const nextPlatformRole = resolvePlatformRole(currentUser.email, userData);
             
             console.log('Primary restaurantId:', primaryRestaurantId);
             console.log('All restaurant IDs:', restaurantIds);
             console.log('User role:', userRole);
 
             setUserRole(userRole);
+            setPlatformRole(nextPlatformRole);
 
             // Load all available restaurants for this user
             if (restaurantIds && restaurantIds.length > 0) {
@@ -150,6 +167,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setRestaurantId(null);
         setRestaurantName(null);
         setUserRole(null);
+        setPlatformRole(null);
       }
       setLoading(false);
     });
@@ -162,6 +180,7 @@ export const RestaurantProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     restaurantName,
     user,
     userRole,
+    platformRole,
     loading,
     availableRestaurants,
     setRestaurantId,

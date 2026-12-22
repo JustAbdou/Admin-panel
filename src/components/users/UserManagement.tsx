@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { 
   query, 
-  addDoc, 
   updateDoc, 
   deleteDoc, 
   orderBy,
   getDocs,
+  getDoc,
   doc,
-  setDoc
+  writeBatch
 } from 'firebase/firestore';
 import { createUserWithEmailAndPassword, deleteUser, signInWithEmailAndPassword } from 'firebase/auth';
 import { db, secondaryAuth } from '../../firebase';
@@ -51,6 +51,48 @@ const UserManagement: React.FC = () => {
   });
   const [filterRole, setFilterRole] = useState<string>('');
   const [deletedEmails, setDeletedEmails] = useState<Set<string>>(new Set());
+  const [formError, setFormError] = useState('');
+
+  const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+  const emailClaimRef = (email: string) => doc(db, 'userEmails', normalizeEmail(email));
+
+  const emailAlreadyUsed = async (email: string, ignoreUserId?: string) => {
+    const normalized = normalizeEmail(email);
+    const duplicateInRestaurant = users.some((user) => (
+      normalizeEmail(user.email) === normalized && user.id !== ignoreUserId
+    ));
+    if (duplicateInRestaurant) return true;
+    const claim = await getDoc(emailClaimRef(normalized));
+    if (!claim.exists()) return false;
+    if (!ignoreUserId) return true;
+    const current = users.find((user) => user.id === ignoreUserId);
+    const claimedUid = claim.data()?.uid;
+    return !(current && (claimedUid === current.authUid || claimedUid === current.id));
+  };
+
+  const writeNewUserRecords = async (
+    targetRestaurantId: string,
+    authUid: string,
+    userData: Record<string, string>,
+  ) => {
+    const email = normalizeEmail(userData.email);
+    const batch = writeBatch(db);
+    batch.set(doc(getUsersCollection(targetRestaurantId)), userData);
+    batch.set(doc(db, 'users', authUid), {
+      restaurantId: targetRestaurantId,
+      email,
+      fullName: userData.fullName,
+      role: userData.role,
+      createdAt: userData.createdAt,
+    });
+    batch.set(emailClaimRef(email), {
+      uid: authUid,
+      email,
+      restaurantId: targetRestaurantId,
+    });
+    await batch.commit();
+  };
 
   const generatePassword = () => {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -110,11 +152,19 @@ const UserManagement: React.FC = () => {
     e.preventDefault();
     if (!restaurantId) return;
 
+    setFormError('');
+    const email = normalizeEmail(formData.email);
+
     try {
       if (editingUser) {
+        if (await emailAlreadyUsed(email, editingUser.id)) {
+          setFormError('A user with this email already exists.');
+          return;
+        }
+
         // Update existing user
         const userData = {
-          email: formData.email,
+          email,
           fullName: formData.fullName,
           role: formData.role,
           password: formData.password,
@@ -122,24 +172,38 @@ const UserManagement: React.FC = () => {
           createdAt: editingUser.createdAt,
           updatedAt: new Date().toISOString(),
         };
-        await updateDoc(getUserDoc(restaurantId, editingUser.id), userData);
+        const previousEmail = normalizeEmail(editingUser.email);
+        if (previousEmail !== email) {
+          const batch = writeBatch(db);
+          batch.update(getUserDoc(restaurantId, editingUser.id), userData);
+          batch.set(emailClaimRef(email), {
+            uid: editingUser.authUid || editingUser.id,
+            email,
+            restaurantId,
+          });
+          if (previousEmail) {
+            batch.delete(emailClaimRef(previousEmail));
+          }
+          await batch.commit();
+        } else {
+          await updateDoc(getUserDoc(restaurantId, editingUser.id), userData);
+        }
       } else {
-        // Check if user already exists in our database
-        const existingUser = users.find(u => u.email.toLowerCase() === formData.email.toLowerCase());
-        if (existingUser) {
+        if (await emailAlreadyUsed(email)) {
+          setFormError('A user with this email already exists.');
           return;
         }
 
         // Check if this email was previously deleted
-        const wasDeleted = deletedEmails.has(formData.email.toLowerCase());
+        const wasDeleted = deletedEmails.has(email);
         
         try {
           // Create new user using secondary auth (prevents auto-login)
-          const authResult = await createUserWithEmailAndPassword(secondaryAuth, formData.email, formData.password);
+          const authResult = await createUserWithEmailAndPassword(secondaryAuth, email, formData.password);
           
           // Store user data
           const userData = {
-            email: formData.email,
+            email,
             fullName: formData.fullName,
             role: formData.role, // This will be 'employee' for staff
             password: formData.password,
@@ -148,17 +212,8 @@ const UserManagement: React.FC = () => {
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
           };
-          
-          await addDoc(getUsersCollection(restaurantId), userData);
-          
-          const rootUserData = {
-            restaurantId: restaurantId,
-            email: formData.email,
-            fullName: formData.fullName,
-            role: formData.role, // This will be 'employee' for staff
-            createdAt: new Date().toISOString(),
-          };
-          await setDoc(doc(db, 'users', authResult.user.uid), rootUserData);
+
+          await writeNewUserRecords(restaurantId, authResult.user.uid, userData);
           
           // Remove from deleted emails set if it was there
           if (wasDeleted) {
@@ -171,15 +226,15 @@ const UserManagement: React.FC = () => {
           if (authError.code === 'auth/email-already-in-use' && wasDeleted) {
             // If the email was previously deleted but Firebase Auth still has it,
             // try to clean it up first
-            const cleanupSuccess = await attemptAuthUserDeletion(formData.email, formData.password);
+            const cleanupSuccess = await attemptAuthUserDeletion(email, formData.password);
             
             if (cleanupSuccess) {
               // Try creating the user again
               try {
-                const authResult = await createUserWithEmailAndPassword(secondaryAuth, formData.email, formData.password);
+                const authResult = await createUserWithEmailAndPassword(secondaryAuth, email, formData.password);
                 
                 const userData = {
-                  email: formData.email,
+                  email,
                   fullName: formData.fullName,
                   role: formData.role,
                   password: formData.password,
@@ -188,17 +243,8 @@ const UserManagement: React.FC = () => {
                   createdAt: new Date().toISOString(),
                   updatedAt: new Date().toISOString(),
                 };
-                
-                await addDoc(getUsersCollection(restaurantId), userData);
-                
-                const rootUserData = {
-                  restaurantId: restaurantId,
-                  email: formData.email,
-                  fullName: formData.fullName,
-                  role: formData.role,
-                  createdAt: new Date().toISOString(),
-                };
-                await setDoc(doc(db, 'users', authResult.user.uid), rootUserData);
+
+                await writeNewUserRecords(restaurantId, authResult.user.uid, userData);
                 
                 // Remove from deleted emails set
                 const newDeletedEmails = new Set(deletedEmails);
@@ -211,6 +257,9 @@ const UserManagement: React.FC = () => {
             } else {
               throw authError; // Re-throw original error if cleanup failed
             }
+          } else if (authError.code === 'auth/email-already-in-use') {
+            setFormError('A user with this email already exists.');
+            return;
           } else {
             throw authError; // Re-throw for any other auth errors
           }
@@ -226,6 +275,7 @@ const UserManagement: React.FC = () => {
       window.location.reload();
     } catch (error: any) {
       console.error('Error saving user:', error);
+      setFormError(error.message || 'Could not save this user.');
     }
   };
 
@@ -245,6 +295,7 @@ const UserManagement: React.FC = () => {
     }
     
     setEditingUser(user);
+    setFormError('');
     setFormData({
       email: user.email,
       fullName: user.fullName,
@@ -276,6 +327,14 @@ const UserManagement: React.FC = () => {
         
         // Delete from Firestore (this should always work)
         await deleteDoc(getUserDoc(restaurantId, user.id));
+
+        try {
+          if (user.email) {
+            await deleteDoc(emailClaimRef(user.email));
+          }
+        } catch (error) {
+          console.log('Could not delete email claim:', error);
+        }
         
         // Also try to delete from the root users collection
         try {
@@ -296,6 +355,7 @@ const UserManagement: React.FC = () => {
   const openAddModal = () => {
     setEditingUser(null);
     resetForm();
+    setFormError('');
     setShowModal(true);
   };
 
@@ -440,6 +500,7 @@ const UserManagement: React.FC = () => {
               </div>
 
               <form onSubmit={handleSubmit}>
+                {formError && <div className="form-error">{formError}</div>}
                 <div className="form-group">
                   <label className="form-label">Full Name</label>
                   <input

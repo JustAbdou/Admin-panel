@@ -4,7 +4,7 @@ import { db } from '../../firebase';
 import { useRestaurant } from '../../contexts/RestaurantContext';
 
 const JoinRestaurantButton: React.FC = () => {
-  const { user, restaurantId } = useRestaurant();
+  const { user } = useRestaurant();
   const [showModal, setShowModal] = useState(false);
   const [restaurantIdInput, setRestaurantIdInput] = useState('');
   const [selectedRestaurantIds, setSelectedRestaurantIds] = useState<string[]>([]);

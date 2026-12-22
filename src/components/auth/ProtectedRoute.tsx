@@ -7,7 +7,7 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
-  const { user, userRole, loading } = useRestaurant();
+  const { user, userRole, platformRole, loading } = useRestaurant();
 
   if (loading) {
     return (
@@ -22,7 +22,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   }
 
   // Allow admins (restaurant owners) and managers to access the admin panel
-  if (userRole !== 'admin' && userRole !== 'manager') {
+  if (userRole !== 'admin' && userRole !== 'manager' && platformRole !== 'super_admin' && userRole !== 'super_admin') {
     return (
       <div style={{ 
         height: '100vh', 

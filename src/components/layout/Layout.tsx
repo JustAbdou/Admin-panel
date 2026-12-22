@@ -9,7 +9,8 @@ interface LayoutProps {
 }
 
 const Layout: React.FC<LayoutProps> = ({ children }) => {
-  const { user } = useRestaurant();
+  const { user, userRole, platformRole } = useRestaurant();
+  const isSuperAdmin = platformRole === 'super_admin' || userRole === 'super_admin';
   const location = useLocation();
   const navigate = useNavigate();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
@@ -47,6 +48,16 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     Dashboard
                   </Link>
                 </li>
+                {isSuperAdmin && (
+                  <li>
+                    <Link
+                      to="/applications"
+                      className={`nav-link ${isActiveRoute('/applications') ? 'active' : ''}`}
+                    >
+                      Applications
+                    </Link>
+                  </li>
+                )}
                 <li>
                   <Link
                     to="/recipes"

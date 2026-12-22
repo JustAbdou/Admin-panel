@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../../firebase';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 const SignIn: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -76,7 +76,7 @@ const SignIn: React.FC = () => {
 
           <div className="auth-link">
             New to Chefflow?{' '}
-            <Link to="/signup">Ask for an account</Link>
+            Create an account in the Chefflow app to apply for a restaurant.
           </div>
         </form>
       </div>

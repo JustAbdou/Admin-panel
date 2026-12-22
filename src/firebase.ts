@@ -8,6 +8,7 @@ import {
 import { 
   getAuth
 } from "firebase/auth";
+import { getFunctions } from "firebase/functions";
 import { 
   getStorage
 } from "firebase/storage";
@@ -29,6 +30,7 @@ const secondaryApp = initializeApp(firebaseConfig, 'secondary');
 
 export const auth = getAuth(app);
 export const secondaryAuth = getAuth(secondaryApp);
+export const functions = getFunctions(app, 'us-central1');
 
 export const db = getFirestore(app);
 

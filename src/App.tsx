@@ -2,15 +2,17 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { RestaurantProvider } from './contexts/RestaurantContext';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import SignIn from './components/auth/SignIn';
-import SignUp from './components/auth/SignUp';
 import Dashboard from './components/dashboard/Dashboard';
 import Recipes from './components/recipes/Recipes';
 import Handovers from './components/handovers/Handovers';
-import UserManagement from './components/users/UserManagement';
 import Suppliers from './components/suppliers/Suppliers';
 import Fridges from './components/fridges/Fridges';
 import Closing from './components/closing/Closing';
 import Opening from './components/opening/Opening';
+import UserManagement from './components/users/UserManagement';
+import ApplicationReview from './components/applications/ApplicationReview';
+import ApplicationsList from './components/applications/ApplicationsList';
+import AcceptInvite from './components/auth/AcceptInvite';
 import './styles/global.css';
 import './index.css';
 
@@ -20,7 +22,17 @@ function App() {
       <Router>
         <Routes>
           <Route path="/signin" element={<SignIn />} />
-          <Route path="/signup" element={<SignUp />} />
+          <Route path="/signup" element={<Navigate to="/signin" replace />} />
+          <Route path="/invite/:invitationId" element={<AcceptInvite />} />
+          <Route path="/applications/:applicationId" element={<ApplicationReview />} />
+          <Route
+            path="/applications"
+            element={
+              <ProtectedRoute>
+                <ApplicationsList />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/dashboard"
             element={
