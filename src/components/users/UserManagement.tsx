@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { 
   query, 
   updateDoc, 
-  deleteDoc, 
   orderBy,
   getDocs,
   getDoc,
@@ -16,6 +15,7 @@ import {
   getUsersCollection,
   getUserDoc
 } from '../../utils/firestoreHelpers';
+import { deleteStaffUserCompletely } from '../../services/deleteStaffUser';
 import Layout from '../layout/Layout';
 
 interface User {
@@ -312,42 +312,29 @@ const UserManagement: React.FC = () => {
     if (currentUser && user.authUid === currentUser.uid) {
       return;
     }
+    if (String(user.email || '').toLowerCase() === 'massibouldjenet@gmail.com') {
+      window.alert('The Super Admin account cannot be deleted.');
+      return;
+    }
     
-    if (window.confirm(`Are you sure you want to delete ${user.fullName}?`)) {
+    if (window.confirm(`Delete ${user.fullName}? Their account and login will be permanently removed from the database.`)) {
       try {
-        // Track this email as deleted for future reference
         const newDeletedEmails = new Set(deletedEmails);
         newDeletedEmails.add(user.email.toLowerCase());
         setDeletedEmails(newDeletedEmails);
-        
-        // Attempt to delete from Firebase Auth first (may fail)
-        if (user.password) {
-          await attemptAuthUserDeletion(user.email, user.password);
-        }
-        
-        // Delete from Firestore (this should always work)
-        await deleteDoc(getUserDoc(restaurantId, user.id));
 
-        try {
-          if (user.email) {
-            await deleteDoc(emailClaimRef(user.email));
-          }
-        } catch (error) {
-          console.log('Could not delete email claim:', error);
-        }
-        
-        // Also try to delete from the root users collection
-        try {
-          if (user.authUid) {
-            await deleteDoc(doc(db, 'users', user.authUid));
-          }
-        } catch (error) {
-          console.log('Could not delete from root users collection:', error);
-        }
-        
+        await deleteStaffUserCompletely({
+          restaurantId,
+          uid: user.authUid,
+          restaurantUserId: user.id,
+          email: user.email,
+          password: user.password,
+        });
+
         window.location.reload();
       } catch (error) {
         console.error('Error deleting user:', error);
+        window.alert('Could not delete this user. Please try again.');
       }
     }
   };
